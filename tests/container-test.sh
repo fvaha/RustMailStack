@@ -70,6 +70,9 @@ need "DNS zone file has MX and SPF" in_c "grep -q 'IN MX' /etc/mailstack/dns-zon
 need "admin credentials file is 600" in_c "[ \"\$(stat -c %a /etc/mailstack/admin.credentials)\" = 600 ]"
 need "admin JMAP login" in_c 'curl -fsS -m 5 -u "admin@'"$DOMAIN"':$(cat /etc/mailstack/admin.credentials)" http://127.0.0.1:8080/jmap/session'
 need "iris /health" in_c 'curl -fsS -m 5 http://127.0.0.1:8000/health'
+# /heartbeat logs in to Stalwart's JMAP with the management credential and reads
+# x:Domain/get, so a 200 proves IRIS talks to this Stalwart version for real.
+need "iris /heartbeat reaches Stalwart with the admin credential" in_c '[ "$(curl -s -o /dev/null -w "%{http_code}" -m 20 http://127.0.0.1:8000/heartbeat)" = 200 ]'
 # IRIS 0.5 wires aliases and catch-all through Stalwart's management API; the
 # upgrade step seeds the credential into iris.env from the file the installer
 # generated, so the two must match exactly.
