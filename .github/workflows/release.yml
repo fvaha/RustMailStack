@@ -3,6 +3,9 @@ name: release
 on:
   push:
     tags: ['v*']
+  # Manual run: builds the same artefacts from a branch so the container tests
+  # can be exercised without cutting a release tag.
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -82,6 +85,7 @@ jobs:
           ./tests/upgrade-test.sh "rustmailstack_${VERSION}_amd64.deb"
 
       - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
         with:
           files: |
             rustmailstack_*.deb

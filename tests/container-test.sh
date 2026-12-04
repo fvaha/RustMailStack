@@ -38,6 +38,22 @@ docker run -d --name "$NAME" --privileged --cgroupns=private \
 
 in_c() { docker exec "$NAME" bash -lc "$1"; }
 
+# JMAP call as the provisioned admin, printed as JSON. Used to inspect the
+# registry and, when the heartbeat fails, to show what Stalwart answered.
+admin_jmap() { # admin_jmap <method> <params-json>
+  in_c "python3 - <<'PY'
+import base64, json, urllib.request
+pw = open('/etc/mailstack/admin.credentials').read().strip()
+dom = [l.split('=', 1)[1].strip() for l in open('/etc/mailstack/mailstack.env') if l.startswith('MAIL_DOMAIN=')][0]
+body = json.dumps({'using': ['urn:ietf:params:jmap:core', 'urn:stalwart:jmap'],
+                   'methodCalls': [['$1', $2, 'c1']]}).encode()
+req = urllib.request.Request('http://127.0.0.1:8080/jmap/', data=body, headers={
+    'Content-Type': 'application/json',
+    'Authorization': 'Basic ' + base64.b64encode(f'admin@{dom}:{pw}'.encode()).decode()})
+print(urllib.request.urlopen(req, timeout=15).read().decode())
+PY"
+}
+
 state=''
 for _ in $(seq 1 90); do
   state=$(in_c 'systemctl is-system-running' 2>/dev/null || true)
@@ -72,7 +88,15 @@ need "admin JMAP login" in_c 'curl -fsS -m 5 -u "admin@'"$DOMAIN"':$(cat /etc/ma
 need "iris /health" in_c 'curl -fsS -m 5 http://127.0.0.1:8000/health'
 # /heartbeat logs in to Stalwart's JMAP with the management credential and reads
 # x:Domain/get, so a 200 proves IRIS talks to this Stalwart version for real.
-need "iris /heartbeat reaches Stalwart with the admin credential" in_c '[ "$(curl -s -o /dev/null -w "%{http_code}" -m 20 http://127.0.0.1:8000/heartbeat)" = 200 ]'
+hb=$(in_c 'curl -s -m 20 http://127.0.0.1:8000/heartbeat || true')
+if echo "$hb" | grep -q '"stalwart_jmap":{"status":"ok"'; then
+  ok "iris /heartbeat reaches Stalwart with the admin credential"
+else
+  bad "iris /heartbeat reaches Stalwart with the admin credential"
+  echo "     heartbeat: $hb"
+  echo "     x:Domain/get: $(admin_jmap 'x:Domain/get' '{}' | head -c 600)"
+  echo "     x:Role/get:   $(admin_jmap 'x:Role/get' '{}' | head -c 400)"
+fi
 # IRIS 0.5 wires aliases and catch-all through Stalwart's management API; the
 # upgrade step seeds the credential into iris.env from the file the installer
 # generated, so the two must match exactly.

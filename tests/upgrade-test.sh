@@ -117,7 +117,14 @@ need "iris runs the new binary" in_c 'pid=$(systemctl show iris.service -p MainP
 need "upgraded admin login works" in_c 'curl -fsS -m 5 -u "admin@'"$DOMAIN"':$(cat /etc/mailstack/admin.credentials)" http://127.0.0.1:8080/jmap/session'
 need "upgraded iris /health" in_c 'curl -fsS -m 5 http://127.0.0.1:8000/health'
 # IRIS against the new Stalwart binary, through the seeded admin credential.
-need "upgraded iris /heartbeat reaches Stalwart" in_c '[ "$(curl -s -o /dev/null -w "%{http_code}" -m 20 http://127.0.0.1:8000/heartbeat)" = 200 ]'
+hb=$(in_c 'curl -s -m 20 http://127.0.0.1:8000/heartbeat || true')
+if echo "$hb" | grep -q '"stalwart_jmap":{"status":"ok"'; then
+  ok "upgraded iris /heartbeat reaches Stalwart"
+else
+  bad "upgraded iris /heartbeat reaches Stalwart"
+  echo "     heartbeat: $hb"
+  echo "     x:Domain/get: $(admin_jmap 'x:Domain/get' '{}' | head -c 600)"
+fi
 
 if admin_jmap 'x:Role/get' '{}' | grep -q 'sysMailRule'; then
   ok "roles now carry the 1.2 permissions"
