@@ -132,6 +132,22 @@ else
 fi
 need "branding.json seeded" in_c "test -f /etc/iris/branding.json"
 need "TLS key pair present" in_c "test -f /etc/stalwart/tls/mail.$DOMAIN.crt && test -f /etc/stalwart/tls/mail.$DOMAIN.key"
+# Below 1024, so the unit needs AmbientCapabilities: a server that starts but
+# cannot bind these looks healthy while mail is dead.
+ports=$(in_c 'python3 - <<PY
+import socket
+for p in (25, 465, 993, 995):
+    try:
+        socket.create_connection(("127.0.0.1", p), timeout=5).close()
+        print(p, "open")
+    except OSError as e:
+        print(p, "closed", e)
+PY')
+echo "$ports"
+for p in 25 465 993 995; do
+  if echo "$ports" | grep -q "^$p open"; then ok "port $p accepts connections"; else bad "port $p accepts connections"; fi
+done
+need "STARTTLS on 25 presents a valid certificate" in_c "echo | timeout 8 openssl s_client -starttls smtp -connect 127.0.0.1:25 -servername mail.$DOMAIN 2>/dev/null | grep -q 'Verify return code: 0'"
 need "stalwart runs without the recovery admin" in_c 'pid=$(systemctl show stalwart.service -p MainPID --value); ! tr "\0" "\n" < /proc/$pid/environ | grep -q STALWART_RECOVERY_ADMIN'
 need "mailstack.env points at the provisioned domain" in_c "grep -qx 'MAIL_DOMAIN=$DOMAIN' /etc/mailstack/mailstack.env"
 need "shipped units keep their hardening" in_c "grep -q '^ProtectSystem=strict' /lib/systemd/system/iris.service"

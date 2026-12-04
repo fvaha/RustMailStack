@@ -56,7 +56,7 @@ EOF
     # installs get a single question; anything non-interactive falls back to
     # the setup wizard, which is also what upgrades keep doing.
     PROVISIONED=0
-    if [ -z "${2:-}" ] && [ "${MAILSTACK_SKIP_PROVISION:-0}" != "1" ]; then
+    if [ -z "${2:-}" ] && [ "${MAILSTACK_SKIP_PROVISION:-0}" != "1" ] && [ ! -f /etc/stalwart/config.json ]; then
       # shellcheck disable=SC1091
       _pre_domain="${MAIL_DOMAIN:-}"
       . /etc/mailstack/mailstack.env 2>/dev/null || true

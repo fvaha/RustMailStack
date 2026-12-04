@@ -82,6 +82,29 @@ Worth knowing when jumping from 1.0.x to 1.2.x:
 - Exchange/EWS/MAPI/ActiveSync exist but are disabled by default. Windows Outlook and native
   ActiveSync clients need them enabled in the admin UI first.
 
+## Adopting an existing Stalwart install
+
+A server that already runs Stalwart and IRIS by hand (config in `/etc/stalwart/config.json`, data in
+`/var/lib/stalwart`, a webmail tree in `/srv/iris/dist`) can be moved onto this package without
+touching its data:
+
+1. Write `/etc/mailstack/mailstack.env` (`MAIL_HOST`, `WEBMAIL_HOST`, `MAIL_DOMAIN`,
+   `MAIL_ADMIN_EMAIL`) and `touch /var/lib/stalwart/.mailstack-provisioned`. With that marker, and
+   with `/etc/stalwart/config.json` present, the postinst never provisions: no new domain, no new
+   admin, no new DKIM keys.
+2. Install the `.deb` (or the tarball). The units land in `/lib/systemd/system`.
+3. Remove the hand-written units in `/etc/systemd/system` (`stalwart.service`, `iris.service`): those
+   shadow the packaged ones, and the packaged Stalwart unit is the one that carries
+   `AmbientCapabilities=CAP_NET_BIND_SERVICE` for the ports below 1024.
+4. Add `STALWART_MANAGEMENT_URL`, `STALWART_ADMIN_USER` and `STALWART_ADMIN_PASSWORD` to
+   `/etc/iris/iris.env`. A dedicated account with the `Admin` role is better than reusing a person's
+   mailbox credential.
+5. Keep the existing Caddy vhosts; the package only drops `/etc/caddy/mailstack.caddy` when that file
+   is absent, and never edits the Caddyfile.
+
+The package keeps `/etc/iris/iris.env`, `/etc/iris/branding.json` and `/etc/caddy/mailstack.caddy`
+across upgrades, and `iris-api` migrates its own database on start.
+
 ## Branding (white-label)
 
 The webmail ships without any customer identity. The package creates `/etc/iris/branding.json` on
