@@ -20,7 +20,7 @@ Caddy (HTTPS) ──┬─→ 127.0.0.1:8080  Stalwart  (admin UI + JMAP + mail 
 | `/usr/local/sbin/mailstack-cert-sync` | daily: copies Caddy's renewed cert into Stalwart, restarts only on change |
 | `/usr/local/sbin/mailstack-health` | checks JMAP session, IRIS `/health`, TLS on 993/465 |
 | `/usr/local/sbin/mailstack-provision` + `mailstack-setup` | unattended Stalwart setup: domain, admin account, TLS certificate object, DNS zone file |
-| `/usr/local/sbin/mailstack-upgrade` + `mailstack-roles-applied` | one-shot upgrade steps: Stalwart default-role permissions, IRIS admin credential for aliases |
+| `/usr/local/sbin/mailstack-upgrade` + `mailstack-repair` | one-shot upgrade steps: promote the admin account, add the new role permissions, seed the IRIS admin credential |
 | `/lib/systemd/system/mailstack-cleanup.{service,timer}` | runs `iris-api cleanup-once` every 15 minutes |
 | `/etc/mailstack/mailstack.env` | `MAIL_HOST`, `WEBMAIL_HOST`, `MAIL_DOMAIN`, optional `CF_API_TOKEN` |
 | `/etc/iris/branding.json` | white-label name, logo, colours, contact, footer links (served at `/branding.json`) |
@@ -57,19 +57,21 @@ Firewall, Firewall-Policy bearbeiten.
 
 Install the newer `.deb` (or unpack the tarball and run `install.sh`) over the running stack. Nothing
 is reprovisioned, `/etc/iris/branding.json`, `/etc/iris/iris.env` and the Stalwart data store are
-kept, and `iris-api` runs its SQL migrations on start. Two steps are not automatic in the upstream
+kept, and `iris-api` runs its SQL migrations on start. Two things are not automatic in the upstream
 releases and are handled by `mailstack-upgrade`, which the packaging calls on every configure:
 
-- **Stalwart default roles.** 1.1.0 added `sysPasskey*` permissions and 1.2.0 added `sysMailRule*`,
-  `sysBlockedSender*`, `sysSafeSender*`, `sysCalendarSettings*` and the Exchange pair. A role created
-  by 1.0.x does not have them, so the new WebUI features would be refused. On an upgrade the package
-  installs a systemd drop-in with `STALWART_UPDATE_ROLE_PERMISSIONS=true`, `mailstack-roles-applied`
-  waits for `/healthz/ready` and then deletes the drop-in, so it happens exactly once.
-- **IRIS aliases and catch-all.** IRIS 0.5 manages them through Stalwart's management API with an
-  admin credential. The upgrade seeds `STALWART_MANAGEMENT_URL`, `STALWART_ADMIN_USER` and
-  `STALWART_ADMIN_PASSWORD` into `/etc/iris/iris.env` from `/etc/mailstack/admin.credentials`. If you
-  change the admin password in Stalwart, change it in `iris.env` too; until then those two features
-  answer 503 `aliases_unavailable` and nothing else is affected.
+- **The admin account and the default roles.** Releases up to 1.4.x created the admin account as a
+  plain `User`, so Stalwart refused every management call IRIS makes (aliases and catch-all answered
+  503 `aliases_unavailable`, `/heartbeat` stayed degraded) and the roles lacked the permissions 1.1.0
+  and 1.2.0 added (passkeys, mail rules, junk lists, calendar settings, Exchange). `mailstack-repair`
+  stops Stalwart once, runs a throwaway instance on the same data store with a one-time recovery
+  admin and `STALWART_UPDATE_ROLE_PERMISSIONS=true`, promotes the account to `Admin` (System
+  Administrator plus User), and starts the service again. It is a no-op when the credential already
+  works, so reinstalling does nothing. Fresh installs get the `Admin` role from the start.
+- **IRIS aliases and catch-all.** IRIS 0.5 manages them through that management API. The upgrade seeds
+  `STALWART_MANAGEMENT_URL`, `STALWART_ADMIN_USER` and `STALWART_ADMIN_PASSWORD` into
+  `/etc/iris/iris.env` from `/etc/mailstack/admin.credentials`. If you change the admin password in
+  Stalwart, change it in `iris.env` too.
 
 Worth knowing when jumping from 1.0.x to 1.2.x:
 

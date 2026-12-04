@@ -103,8 +103,6 @@ EOF
     if [ -n "${2:-}" ]; then
       systemctl try-restart stalwart.service || true
       systemctl try-restart iris.service || true
-      # Root oneshot: waits for readiness, then drops the env drop-in again.
-      systemctl start --no-block mailstack-roles-applied.service || true
     fi
 
     # shellcheck disable=SC1091

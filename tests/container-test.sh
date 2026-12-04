@@ -115,13 +115,21 @@ body = json.dumps({'using': ['urn:ietf:params:jmap:core', 'urn:stalwart:jmap'],
 req = urllib.request.Request('http://127.0.0.1:8080/jmap/', data=body, headers={
     'Content-Type': 'application/json',
     'Authorization': 'Basic ' + base64.b64encode(f'admin@{dom}:{pw}'.encode()).decode()})
-out = urllib.request.urlopen(req, timeout=10).read()
-raise SystemExit(0 if b'methodResponses' in out else 1)
+out = urllib.request.urlopen(req, timeout=10).read().decode()
+# An error methodResponse still arrives with HTTP 200 and a methodResponses key,
+# so the check is that the call was not refused, not that the key exists.
+raise SystemExit(0 if '"type":"forbidden"' not in out else 1)
 PY"
-# A fresh install bootstraps roles from the current binary, so the one-shot
-# role-permission drop-in must not be left behind.
-need "no leftover role-permissions drop-in" in_c "test ! -f /etc/systemd/system/stalwart.service.d/role-permissions.conf"
-need "role-permissions marker present" in_c "test -f /var/lib/stalwart/.mailstack-role-permissions"
+# A fresh install bootstraps roles from the current binary and creates the admin
+# account with the Admin role, so the management API answers; nothing to repair.
+need "no repair needed on a fresh install" in_c "! test -f /etc/systemd/system/stalwart.service.d/role-permissions.conf"
+roles=$(admin_jmap 'x:Role/get' '{}')
+if echo "$roles" | grep -q '"type":"forbidden"'; then
+  bad "admin account holds the System Administrator role"
+  echo "     x:Role/get: $(echo "$roles" | head -c 400)"
+else
+  ok "admin account holds the System Administrator role"
+fi
 need "branding.json seeded" in_c "test -f /etc/iris/branding.json"
 need "TLS key pair present" in_c "test -f /etc/stalwart/tls/mail.$DOMAIN.crt && test -f /etc/stalwart/tls/mail.$DOMAIN.key"
 need "stalwart runs without the recovery admin" in_c 'pid=$(systemctl show stalwart.service -p MainPID --value); ! tr "\0" "\n" < /proc/$pid/environ | grep -q STALWART_RECOVERY_ADMIN'

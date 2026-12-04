@@ -42,7 +42,6 @@ install -m 0644 payload/systemd/stalwart.service "$ROOT/lib/systemd/system/stalw
 install -m 0644 payload/systemd/iris.service     "$ROOT/lib/systemd/system/iris.service"
 install -m 0644 payload/systemd/mailstack-cleanup.service "$ROOT/lib/systemd/system/mailstack-cleanup.service"
 install -m 0644 payload/systemd/mailstack-cleanup.timer   "$ROOT/lib/systemd/system/mailstack-cleanup.timer"
-install -m 0644 payload/systemd/mailstack-roles-applied.service "$ROOT/lib/systemd/system/mailstack-roles-applied.service"
 install -m 0644 payload/etc/mailstack.env.example "$ROOT/etc/mailstack/mailstack.env.example"
 install -m 0644 payload/etc/branding.json.example "$ROOT/etc/iris/branding.json.example"
 install -m 0644 payload/etc/caddy-mailstack.caddy "$ROOT/etc/caddy/mailstack.caddy"
@@ -51,6 +50,6 @@ install -m 0755 payload/scripts/healthcheck.sh "$ROOT/usr/local/sbin/mailstack-h
 install -m 0755 payload/scripts/mailstack-provision.sh "$ROOT/usr/local/sbin/mailstack-provision"
 install -m 0755 payload/scripts/mailstack-setup.py     "$ROOT/usr/local/sbin/mailstack-setup"
 install -m 0755 payload/scripts/upgrade.sh             "$ROOT/usr/local/sbin/mailstack-upgrade"
-install -m 0755 payload/scripts/roles-applied.sh       "$ROOT/usr/local/sbin/mailstack-roles-applied"
+install -m 0755 payload/scripts/repair.sh              "$ROOT/usr/local/sbin/mailstack-repair"
 
 echo "==> payload ready: $(du -sh "$ROOT" | cut -f1)  ($ARCH)"

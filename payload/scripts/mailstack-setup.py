@@ -93,21 +93,24 @@ def main():
         print(f"mailstack-setup: domain {INBOX_DOMAIN}={domain_ids[INBOX_DOMAIN]}")
 
     # 3. Accounts.
-    def account(name, domain, pw, desc):
+    def account(name, domain, pw, desc, roles):
         res = call("x:Account/set", {"create": {"u1": {
             "@type": "User", "name": name, "domainId": domain_ids[domain],
             "description": desc,
             "credentials": {"0": {"@type": "Password", "secret": pw}},
-            "roles": {"@type": "User"}, "permissions": {"@type": "Inherit"},
+            "roles": {"@type": roles}, "permissions": {"@type": "Inherit"},
             "encryptionAtRest": {"@type": "Disabled"},
         }}})
         return res["created"]["u1"]["id"]
 
-    admin_id = account(ADMIN_LOCAL, DOMAIN, ADMIN_PW, "Mail stack admin account")
+    # Admin implies System Administrator plus User (Stalwart's default role
+    # sets). A plain User cannot call the management API, which is what IRIS
+    # uses for aliases, catch-all and /heartbeat.
+    admin_id = account(ADMIN_LOCAL, DOMAIN, ADMIN_PW, "Mail stack admin account", "Admin")
     print(f"mailstack-setup: account {ADMIN_EMAIL}={admin_id}")
 
     if INBOX_DOMAIN and TEMP_PW:
-        temp_id = account("temp", INBOX_DOMAIN, TEMP_PW, "Temporary inbox catch-all")
+        temp_id = account("temp", INBOX_DOMAIN, TEMP_PW, "Temporary inbox catch-all", "User")
         call("x:Domain/set", {"update": {
             domain_ids[INBOX_DOMAIN]: {"catchAllAddress": f"temp@{INBOX_DOMAIN}"}}})
         print(f"mailstack-setup: account temp@{INBOX_DOMAIN}={temp_id}, catch-all set")

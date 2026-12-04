@@ -7,16 +7,16 @@
 # Everything here is idempotent: running it twice changes nothing the second
 # time. Two jobs:
 #
-#  1. Stalwart 1.1 and 1.2 added permissions to the default roles (passkeys,
-#     mail rules, junk lists, calendar settings, Exchange). Roles created by an
-#     older version lack them, so the new admin and webmail features would be
-#     refused with "forbidden". Stalwart adds them itself at startup when
-#     STALWART_UPDATE_ROLE_PERMISSIONS=true; a drop-in sets that for exactly
-#     one start and mailstack-roles-applied removes it again.
+#  1. An earlier release created the admin account as a plain User, so Stalwart
+#     refused every management call from IRIS (aliases and catch-all answered
+#     503 aliases_unavailable, /heartbeat stayed degraded), and its default
+#     roles lack the permissions 1.1.0 and 1.2.0 introduced (passkeys, mail
+#     rules, junk lists, calendar settings, Exchange). mailstack-repair stops
+#     the service once, fixes both through a throwaway instance with a recovery
+#     admin, and starts it again. It is a no-op when the credential is fine.
 #  2. IRIS 0.5 manages mail aliases and per-domain catch-alls through Stalwart's
 #     management API, which needs an admin credential. Seed it once from the
-#     password the installer generated; without it those endpoints answer
-#     503 aliases_unavailable and nothing else is affected.
+#     password the installer generated.
 set -eu
 
 MODE="${1:---upgrade}"
@@ -25,31 +25,14 @@ case "$MODE" in
   *) echo "usage: mailstack-upgrade --fresh|--upgrade" >&2; exit 2 ;;
 esac
 
-DROPDIR=/etc/systemd/system/stalwart.service.d
-DROPIN="$DROPDIR/role-permissions.conf"
-MARK=/var/lib/stalwart/.mailstack-role-permissions
 IRIS_ENV=/etc/iris/iris.env
 ENV_FILE=/etc/mailstack/mailstack.env
 CREDS=/etc/mailstack/admin.credentials
 
-# ---- 1. Stalwart default roles ---------------------------------------------
-if [ "$MODE" = "--upgrade" ] && [ ! -f "$MARK" ]; then
-  install -d -m 755 "$DROPDIR"
-  cat > "$DROPIN" <<'EOF'
-# Written by mailstack-upgrade: lets Stalwart add the 1.1/1.2 permissions to the
-# default roles on the next start. mailstack-roles-applied.service deletes this
-# file once the server is ready, so it applies exactly once.
-[Service]
-Environment=STALWART_UPDATE_ROLE_PERMISSIONS=true
-EOF
-  chmod 644 "$DROPIN"
-  echo "mailstack-upgrade: default roles get the Stalwart 1.1/1.2 permissions on the next start"
-fi
-if [ "$MODE" = "--fresh" ] && [ ! -f "$MARK" ]; then
-  # A fresh install bootstraps the roles from this binary, so they are current.
-  install -d -o stalwart -g stalwart -m 750 /var/lib/stalwart 2>/dev/null || true
-  : > "$MARK"
-  chown stalwart:stalwart "$MARK" 2>/dev/null || true
+# ---- 1. Stalwart roles and the admin account --------------------------------
+if [ "$MODE" = "--upgrade" ]; then
+  /usr/local/sbin/mailstack-repair ||
+    echo "mailstack-upgrade: repair failed, see /var/log/stalwart/repair.log" >&2
 fi
 
 # ---- 2. IRIS management credential -----------------------------------------

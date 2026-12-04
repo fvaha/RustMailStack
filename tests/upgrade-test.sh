@@ -81,11 +81,14 @@ done
 need "old stack is up" in_c 'systemctl is-active --quiet stalwart.service && systemctl is-active --quiet iris.service'
 need "old admin login works" in_c 'curl -fsS -m 5 -u "admin@'"$DOMAIN"':$(cat /etc/mailstack/admin.credentials)" http://127.0.0.1:8080/jmap/session'
 
-# The whole point of the role step: an old binary's roles lack the 1.2 permissions.
-if admin_jmap 'x:Role/get' '{}' | grep -q 'sysMailRule'; then
-  bad "old roles should not have sysMailRule yet (test premise)"
+# Test premise: the old release's admin is a plain User, so Stalwart refuses the
+# management call outright and the old roles know nothing about 1.2.
+old_roles=$(admin_jmap 'x:Role/get' '{}')
+if echo "$old_roles" | grep -q '"type":"forbidden"'; then
+  ok "old admin is refused the management API (premise)"
 else
-  ok "old roles lack the 1.2 permissions"
+  bad "old admin is refused the management API (premise)"
+  echo "     x:Role/get: $(echo "$old_roles" | head -c 400)"
 fi
 # And an old release knows nothing about the management credential.
 need "old iris.env has no management credential" in_c "! grep -q '^STALWART_ADMIN_PASSWORD=' /etc/iris/iris.env"
@@ -97,13 +100,13 @@ else
   bad "new release installed over the old one"; tail -40 /tmp/rms-new-install.log; exit 1
 fi
 
-# Stalwart restarts once with the drop-in; mailstack-roles-applied removes it.
+# mailstack-repair stops Stalwart, promotes the admin account and starts it again.
 for _ in $(seq 1 90); do
-  if in_c 'test -f /var/lib/stalwart/.mailstack-role-permissions && ! test -f /etc/systemd/system/stalwart.service.d/role-permissions.conf'; then break; fi
+  if in_c 'grep -q "now holds the management permissions" /var/log/stalwart/repair.log 2>/dev/null || grep -q "already holds the management permissions" /var/log/stalwart/repair.log 2>/dev/null'; then break; fi
   sleep 3
 done
-need "role-permissions drop-in removed after one start" in_c 'test ! -f /etc/systemd/system/stalwart.service.d/role-permissions.conf'
-need "role-permissions marker written" in_c 'test -f /var/lib/stalwart/.mailstack-role-permissions'
+need "repair ran and left a log" in_c 'test -s /var/log/stalwart/repair.log'
+need "no stale role-permission drop-in" in_c 'test ! -f /etc/systemd/system/stalwart.service.d/role-permissions.conf'
 
 for _ in $(seq 1 60); do
   if in_c 'systemctl is-active --quiet stalwart.service && systemctl is-active --quiet iris.service'; then break; fi
@@ -138,9 +141,15 @@ need "regenerated iris.env keeps the session secret" in_c "grep -Eq '^SESSION_SE
 need "branding.json untouched" in_c 'test -f /etc/iris/branding.json'
 
 echo "== same .deb again (idempotency)"
+before=$(in_c 'grep -c "promoted to Admin" /var/log/stalwart/repair.log 2>/dev/null || true')
 in_c "DEBIAN_FRONTEND=noninteractive dpkg -i /tmp/new.deb" >/tmp/rms-new-install2.log 2>&1 || true
 sleep 5
-need "no second drop-in on reinstall" in_c 'test ! -f /etc/systemd/system/stalwart.service.d/role-permissions.conf'
+after=$(in_c 'grep -c "promoted to Admin" /var/log/stalwart/repair.log 2>/dev/null || true')
+if [ "${before:-0}" = "${after:-0}" ]; then
+  ok "second install does not re-promote the admin"
+else
+  bad "second install does not re-promote the admin (log grew: ${before} -> ${after})"
+fi
 need "iris.env still has exactly one management block" in_c "[ \"\$(grep -c '^STALWART_ADMIN_PASSWORD=' /etc/iris/iris.env)\" = 1 ]"
 need "stack still up after reinstall" in_c 'systemctl is-active --quiet stalwart.service && systemctl is-active --quiet iris.service'
 
