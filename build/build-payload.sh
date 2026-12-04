@@ -49,5 +49,7 @@ install -m 0755 payload/scripts/cert-sync.sh  "$ROOT/usr/local/sbin/mailstack-ce
 install -m 0755 payload/scripts/healthcheck.sh "$ROOT/usr/local/sbin/mailstack-health"
 install -m 0755 payload/scripts/mailstack-provision.sh "$ROOT/usr/local/sbin/mailstack-provision"
 install -m 0755 payload/scripts/mailstack-setup.py     "$ROOT/usr/local/sbin/mailstack-setup"
+install -m 0755 payload/scripts/upgrade.sh             "$ROOT/usr/local/sbin/mailstack-upgrade"
+install -m 0755 payload/scripts/roles-applied.sh       "$ROOT/usr/local/sbin/mailstack-roles-applied"
 
 echo "==> payload ready: $(du -sh "$ROOT" | cut -f1)  ($ARCH)"

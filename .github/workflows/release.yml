@@ -74,6 +74,13 @@ jobs:
           chmod +x tests/container-test.sh
           ./tests/container-test.sh "rustmailstack_${VERSION}_amd64.deb"
 
+      - name: Container upgrade test (amd64, previous release -> this one)
+        if: matrix.arch == 'amd64'
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          chmod +x tests/upgrade-test.sh
+          ./tests/upgrade-test.sh "rustmailstack_${VERSION}_amd64.deb"
+
       - uses: softprops/action-gh-release@v2
         with:
           files: |

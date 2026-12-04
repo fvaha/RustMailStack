@@ -124,6 +124,12 @@ trap - EXIT INT TERM
 touch "$MARKER"
 chown stalwart:stalwart "$MARKER"
 log "Stalwart provisioned for $DOMAIN"
+
+# Record the admin address so later steps (the IRIS management credential for
+# aliases, a re-run of the provisioner) do not have to guess it.
+if [ -f "$ENV_FILE" ] && grep -q '^MAIL_ADMIN_EMAIL=' "$ENV_FILE"; then
+  sed -i "s|^MAIL_ADMIN_EMAIL=.*|MAIL_ADMIN_EMAIL=$ADMIN_EMAIL|" "$ENV_FILE"
+fi
 echo
 echo "Admin account: $ADMIN_EMAIL"
 echo "Admin password (also stored in $CREDS, mode 600):"

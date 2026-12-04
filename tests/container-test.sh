@@ -70,6 +70,31 @@ need "DNS zone file has MX and SPF" in_c "grep -q 'IN MX' /etc/mailstack/dns-zon
 need "admin credentials file is 600" in_c "[ \"\$(stat -c %a /etc/mailstack/admin.credentials)\" = 600 ]"
 need "admin JMAP login" in_c 'curl -fsS -m 5 -u "admin@'"$DOMAIN"':$(cat /etc/mailstack/admin.credentials)" http://127.0.0.1:8080/jmap/session'
 need "iris /health" in_c 'curl -fsS -m 5 http://127.0.0.1:8000/health'
+# IRIS 0.5 wires aliases and catch-all through Stalwart's management API; the
+# upgrade step seeds the credential into iris.env from the file the installer
+# generated, so the two must match exactly.
+need "iris.env carries the Stalwart management URL" in_c "grep -qx 'STALWART_MANAGEMENT_URL=http://127.0.0.1:8080' /etc/iris/iris.env"
+need "iris.env admin password matches admin.credentials" in_c "test \"\$(sed -n 's/^STALWART_ADMIN_PASSWORD=//p' /etc/iris/iris.env)\" = \"\$(cat /etc/mailstack/admin.credentials)\""
+need "iris.env admin user is the provisioned admin" in_c "grep -qx 'STALWART_ADMIN_USER=admin@$DOMAIN' /etc/iris/iris.env"
+# The management credential must actually be accepted by the running server,
+# with the sysAccountGet/sysDomainGet permissions the alias endpoints need.
+need "management API accepts the admin credential" in_c "
+python3 - <<'PY'
+import base64, json, urllib.request
+pw = open('/etc/mailstack/admin.credentials').read().strip()
+dom = [l.split('=', 1)[1].strip() for l in open('/etc/mailstack/mailstack.env') if l.startswith('MAIL_DOMAIN=')][0]
+body = json.dumps({'using': ['urn:ietf:params:jmap:core', 'urn:stalwart:jmap'],
+                   'methodCalls': [['x:Account/get', {}, 'c1']]}).encode()
+req = urllib.request.Request('http://127.0.0.1:8080/jmap/', data=body, headers={
+    'Content-Type': 'application/json',
+    'Authorization': 'Basic ' + base64.b64encode(f'admin@{dom}:{pw}'.encode()).decode()})
+out = urllib.request.urlopen(req, timeout=10).read()
+raise SystemExit(0 if b'methodResponses' in out else 1)
+PY"
+# A fresh install bootstraps roles from the current binary, so the one-shot
+# role-permission drop-in must not be left behind.
+need "no leftover role-permissions drop-in" in_c "test ! -f /etc/systemd/system/stalwart.service.d/role-permissions.conf"
+need "role-permissions marker present" in_c "test -f /var/lib/stalwart/.mailstack-role-permissions"
 need "branding.json seeded" in_c "test -f /etc/iris/branding.json"
 need "TLS key pair present" in_c "test -f /etc/stalwart/tls/mail.$DOMAIN.crt && test -f /etc/stalwart/tls/mail.$DOMAIN.key"
 need "stalwart runs without the recovery admin" in_c 'pid=$(systemctl show stalwart.service -p MainPID --value); ! tr "\0" "\n" < /proc/$pid/environ | grep -q STALWART_RECOVERY_ADMIN'

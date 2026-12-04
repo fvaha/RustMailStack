@@ -84,10 +84,26 @@ EOF
       esac
     fi
 
+    # One-shot upgrade steps: Stalwart default roles for the 1.1/1.2
+    # permissions, and the Stalwart admin credential IRIS needs for aliases.
+    if [ -z "${2:-}" ]; then
+      /usr/local/sbin/mailstack-upgrade --fresh || true
+    else
+      /usr/local/sbin/mailstack-upgrade --upgrade || true
+    fi
+
     systemctl daemon-reload || true
     systemctl enable --now stalwart.service || true
     systemctl enable --now iris.service || true
     systemctl enable --now mailstack-cleanup.timer || true
+
+    # An upgrade replaces the binaries under running processes: enable --now
+    # does not touch an active unit, so restart them to actually run the new
+    # versions (and to pick up the role-permission drop-in written above).
+    if [ -n "${2:-}" ]; then
+      systemctl try-restart stalwart.service || true
+      systemctl try-restart iris.service || true
+    fi
 
     # shellcheck disable=SC1091
     [ -f /etc/mailstack/mailstack.env ] && . /etc/mailstack/mailstack.env

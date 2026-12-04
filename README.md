@@ -20,6 +20,7 @@ Caddy (HTTPS) ──┬─→ 127.0.0.1:8080  Stalwart  (admin UI + JMAP + mail 
 | `/usr/local/sbin/mailstack-cert-sync` | daily: copies Caddy's renewed cert into Stalwart, restarts only on change |
 | `/usr/local/sbin/mailstack-health` | checks JMAP session, IRIS `/health`, TLS on 993/465 |
 | `/usr/local/sbin/mailstack-provision` + `mailstack-setup` | unattended Stalwart setup: domain, admin account, TLS certificate object, DNS zone file |
+| `/usr/local/sbin/mailstack-upgrade` + `mailstack-roles-applied` | one-shot upgrade steps: Stalwart default-role permissions, IRIS admin credential for aliases |
 | `/lib/systemd/system/mailstack-cleanup.{service,timer}` | runs `iris-api cleanup-once` every 15 minutes |
 | `/etc/mailstack/mailstack.env` | `MAIL_HOST`, `WEBMAIL_HOST`, `MAIL_DOMAIN`, optional `CF_API_TOKEN` |
 | `/etc/iris/branding.json` | white-label name, logo, colours, contact, footer links (served at `/branding.json`) |
@@ -28,10 +29,10 @@ Caddy (HTTPS) ──┬─→ 127.0.0.1:8080  Stalwart  (admin UI + JMAP + mail 
 
 ```bash
 # Debian / Ubuntu
-sudo apt install ./rustmailstack_1.3.0_amd64.deb
+sudo apt install ./rustmailstack_1.5.0_amd64.deb
 
 # any other systemd distro
-tar -xzf rustmailstack-1.3.0-amd64.tar.gz -C /tmp/rms && sudo /tmp/rms/install.sh
+tar -xzf rustmailstack-1.5.0-amd64.tar.gz -C /tmp/rms && sudo /tmp/rms/install.sh
 ```
 
 The installer asks for one mail domain. Give it and Stalwart is provisioned on the spot: domain,
@@ -40,7 +41,7 @@ you have to publish. Leave the answer empty (or install non-interactively) and y
 wizard at `http://127.0.0.1:8080/admin` instead. Non-interactive installs can preseed the answer:
 
 ```bash
-sudo MAILSTACK_DOMAIN=example.com apt install ./rustmailstack_1.4.0_amd64.deb
+sudo MAILSTACK_DOMAIN=example.com apt install ./rustmailstack_1.5.0_amd64.deb
 sudo MAILSTACK_DOMAIN=example.com ./install.sh        # tarball
 ```
 
@@ -51,6 +52,33 @@ Two steps stay manual because the provider owns them: the reverse DNS (PTR) reco
 providers, the default outbound SMTP block. netcup for example ships a "Mail block" firewall policy
 that blocks outgoing 25, 465 and 587; remove that rule in the Server Control Panel under
 Firewall, Firewall-Policy bearbeiten.
+
+## Upgrading
+
+Install the newer `.deb` (or unpack the tarball and run `install.sh`) over the running stack. Nothing
+is reprovisioned, `/etc/iris/branding.json`, `/etc/iris/iris.env` and the Stalwart data store are
+kept, and `iris-api` runs its SQL migrations on start. Two steps are not automatic in the upstream
+releases and are handled by `mailstack-upgrade`, which the packaging calls on every configure:
+
+- **Stalwart default roles.** 1.1.0 added `sysPasskey*` permissions and 1.2.0 added `sysMailRule*`,
+  `sysBlockedSender*`, `sysSafeSender*`, `sysCalendarSettings*` and the Exchange pair. A role created
+  by 1.0.x does not have them, so the new WebUI features would be refused. On an upgrade the package
+  installs a systemd drop-in with `STALWART_UPDATE_ROLE_PERMISSIONS=true`, `mailstack-roles-applied`
+  waits for `/healthz/ready` and then deletes the drop-in, so it happens exactly once.
+- **IRIS aliases and catch-all.** IRIS 0.5 manages them through Stalwart's management API with an
+  admin credential. The upgrade seeds `STALWART_MANAGEMENT_URL`, `STALWART_ADMIN_USER` and
+  `STALWART_ADMIN_PASSWORD` into `/etc/iris/iris.env` from `/etc/mailstack/admin.credentials`. If you
+  change the admin password in Stalwart, change it in `iris.env` too; until then those two features
+  answer 503 `aliases_unavailable` and nothing else is affected.
+
+Worth knowing when jumping from 1.0.x to 1.2.x:
+
+- 1.2.0 renamed the archiving setting `archiveDeletedItemsFor` to `archiveDeletedEmailsFor`. Stored
+  values survive, but a hand-written `config.json` that uses the old name must be edited.
+- The Stalwart WebUI is downloaded by the binary from the rolling `webui` `v2` release, so the 1.2.x
+  WebUI (2.1.x) arrives with the binary; there is nothing to pin here.
+- Exchange/EWS/MAPI/ActiveSync exist but are disabled by default. Windows Outlook and native
+  ActiveSync clients need them enabled in the admin UI first.
 
 ## Branding (white-label)
 
@@ -97,6 +125,7 @@ debian/                   control, postinst, prerm  ->  .deb
 install.sh                same tree, no dpkg  ->  portable tarball
 deploy/example/           branding.json template for a deployment's own identity
 tests/container-test.sh   installs the .deb in a Debian 12 container and checks it comes up
+tests/upgrade-test.sh     installs the previous release, upgrades it, checks roles, iris.env, restarts
 .github/workflows/        tag v* -> amd64 + arm64: .deb and .tar.gz on the release
 ```
 
@@ -109,19 +138,28 @@ it, so adding an `.rpm` later is one `fpm -s dir -t rpm` line on the same tree.
 webmail fork. Bumping either one is the whole update procedure, because CI checks out exactly that
 ref, so what is tested is what ships.
 
-Push a tag: `git tag v1.3.0 && git push --tags`. CI builds IRIS from the pinned fork tag, downloads
+Push a tag: `git tag v1.5.0 && git push --tags`. CI builds IRIS from the pinned fork tag, downloads
 the pinned Stalwart release, and attaches:
 
-- `rustmailstack_1.3.0_amd64.deb`, `rustmailstack_1.3.0_arm64.deb`
-- `rustmailstack-1.3.0-amd64.tar.gz`, `rustmailstack-1.3.0-arm64.tar.gz`
+- `rustmailstack_1.5.0_amd64.deb`, `rustmailstack_1.5.0_arm64.deb`
+- `rustmailstack-1.5.0-amd64.tar.gz`, `rustmailstack-1.5.0-arm64.tar.gz`
+
+What 1.5.0 pins:
+
+| Component | Pin | Contents |
+|---|---|---|
+| Stalwart | `v1.2.3` | passkeys, Exchange/EWS/MAPI/ActiveSync, server-side mail rules, MDN, archive+restore, calendar availability |
+| IRIS | `v0.5.0` | mail aliases + per-domain catch-all, `/heartbeat`, Stalwart wire-key fix, branding unchanged |
 
 ## Status
 
 - [x] packaging skeleton, units, Caddy snippet, cert sync, health check
 - [x] CI matrix (amd64 + arm64), `.deb` and tarball
-- [x] white-label branding via `/etc/iris/branding.json` (webmail 0.4.0)
+- [x] white-label branding via `/etc/iris/branding.json` (webmail 0.5.0)
 - [x] unattended Stalwart configuration: one domain question, DNS zone file, admin credentials
 - [x] retention cleanup timer, container install test in CI
+- [x] upgrade path across Stalwart 1.0 -> 1.2 (default-role permissions, WebUI, archiving rename)
+- [x] aliases and per-domain catch-all in the webmail, wired to the Stalwart admin credential
 - [ ] automatic DNS records for the first domain (needs `CF_API_TOKEN`)
 - [ ] `.rpm` (payload-first, about 30 minutes when needed)
 

@@ -16,6 +16,8 @@ getent group iris >/dev/null || groupadd -r iris
 id -u iris >/dev/null 2>&1 || useradd -r -g iris -d /var/lib/iris -s /usr/sbin/nologin iris
 
 echo "==> files"
+EXISTING=0
+{ [ -f /var/lib/iris/iris.db ] || [ -f /var/lib/stalwart/.mailstack-provisioned ]; } && EXISTING=1
 install -m 0755 usr/local/bin/stalwart /usr/local/bin/stalwart
 install -m 0755 opt/iris/iris-api     /opt/iris/iris-api
 rm -rf /srv/iris/dist && mkdir -p /srv/iris
@@ -26,6 +28,8 @@ install -m 0755 usr/local/sbin/mailstack-cert-sync  /usr/local/sbin/
 install -m 0755 usr/local/sbin/mailstack-health     /usr/local/sbin/
 install -m 0755 usr/local/sbin/mailstack-provision /usr/local/sbin/
 install -m 0755 usr/local/sbin/mailstack-setup     /usr/local/sbin/
+install -m 0755 usr/local/sbin/mailstack-upgrade   /usr/local/sbin/
+install -m 0755 usr/local/sbin/mailstack-roles-applied /usr/local/sbin/
 install -m 0644 lib/systemd/system/mailstack-cleanup.service /lib/systemd/system/
 install -m 0644 lib/systemd/system/mailstack-cleanup.timer   /lib/systemd/system/
 install -d -m 755 /etc/caddy /etc/mailstack /etc/iris
@@ -91,9 +95,22 @@ case "$DOMAIN" in
     ;;
 esac
 
+systemctl daemon-reload
+
+echo "==> upgrade steps"
+if [ "$EXISTING" = 1 ]; then
+  /usr/local/sbin/mailstack-upgrade --upgrade
+else
+  /usr/local/sbin/mailstack-upgrade --fresh
+fi
+
 systemctl enable --now stalwart.service
 systemctl enable --now iris.service
 systemctl enable --now mailstack-cleanup.timer
+if [ "$EXISTING" = 1 ]; then
+  # Replaced binaries do not restart on their own; run the new ones now.
+  systemctl restart stalwart.service iris.service
+fi
 printf '17 4 * * *\troot\t/usr/local/sbin/mailstack-cert-sync\n' > /etc/cron.d/mailstack-cert
 
 echo
