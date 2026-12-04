@@ -1,7 +1,9 @@
 #!/bin/sh
-# ExecStartPost of the one-shot drop-in written by mailstack-upgrade: waits for
-# Stalwart to answer, then records that the default roles were updated and
-# removes the drop-in so later starts do not set the variable again.
+# Started as mailstack-roles-applied.service after an upgrade, while the
+# role-permissions drop-in written by mailstack-upgrade is in effect: waits for
+# Stalwart to answer, records that the default roles were updated, then removes
+# the drop-in so later starts do not set STALWART_UPDATE_ROLE_PERMISSIONS again.
+# Runs as root: the Stalwart unit itself cannot write /etc or reload systemd.
 set -u
 
 DROPIN=/etc/systemd/system/stalwart.service.d/role-permissions.conf

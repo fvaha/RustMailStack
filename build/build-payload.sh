@@ -42,6 +42,7 @@ install -m 0644 payload/systemd/stalwart.service "$ROOT/lib/systemd/system/stalw
 install -m 0644 payload/systemd/iris.service     "$ROOT/lib/systemd/system/iris.service"
 install -m 0644 payload/systemd/mailstack-cleanup.service "$ROOT/lib/systemd/system/mailstack-cleanup.service"
 install -m 0644 payload/systemd/mailstack-cleanup.timer   "$ROOT/lib/systemd/system/mailstack-cleanup.timer"
+install -m 0644 payload/systemd/mailstack-roles-applied.service "$ROOT/lib/systemd/system/mailstack-roles-applied.service"
 install -m 0644 payload/etc/mailstack.env.example "$ROOT/etc/mailstack/mailstack.env.example"
 install -m 0644 payload/etc/branding.json.example "$ROOT/etc/iris/branding.json.example"
 install -m 0644 payload/etc/caddy-mailstack.caddy "$ROOT/etc/caddy/mailstack.caddy"

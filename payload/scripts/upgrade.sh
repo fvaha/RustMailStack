@@ -37,10 +37,10 @@ if [ "$MODE" = "--upgrade" ] && [ ! -f "$MARK" ]; then
   install -d -m 755 "$DROPDIR"
   cat > "$DROPIN" <<'EOF'
 # Written by mailstack-upgrade: lets Stalwart add the 1.1/1.2 permissions to the
-# default roles once. mailstack-roles-applied deletes this file after the start.
+# default roles on the next start. mailstack-roles-applied.service deletes this
+# file once the server is ready, so it applies exactly once.
 [Service]
 Environment=STALWART_UPDATE_ROLE_PERMISSIONS=true
-ExecStartPost=/usr/local/sbin/mailstack-roles-applied
 EOF
   chmod 644 "$DROPIN"
   echo "mailstack-upgrade: default roles get the Stalwart 1.1/1.2 permissions on the next start"

@@ -32,6 +32,7 @@ install -m 0755 usr/local/sbin/mailstack-upgrade   /usr/local/sbin/
 install -m 0755 usr/local/sbin/mailstack-roles-applied /usr/local/sbin/
 install -m 0644 lib/systemd/system/mailstack-cleanup.service /lib/systemd/system/
 install -m 0644 lib/systemd/system/mailstack-cleanup.timer   /lib/systemd/system/
+install -m 0644 lib/systemd/system/mailstack-roles-applied.service /lib/systemd/system/
 install -d -m 755 /etc/caddy /etc/mailstack /etc/iris
 [ -f /etc/caddy/mailstack.caddy ] || install -m 0644 etc/caddy/mailstack.caddy /etc/caddy/mailstack.caddy
 [ -f /etc/mailstack/mailstack.env ] || { install -m 600 /dev/null /etc/mailstack/mailstack.env; cp etc/mailstack/mailstack.env.example /etc/mailstack/mailstack.env; }
@@ -110,6 +111,7 @@ systemctl enable --now mailstack-cleanup.timer
 if [ "$EXISTING" = 1 ]; then
   # Replaced binaries do not restart on their own; run the new ones now.
   systemctl restart stalwart.service iris.service
+  systemctl start --no-block mailstack-roles-applied.service
 fi
 printf '17 4 * * *\troot\t/usr/local/sbin/mailstack-cert-sync\n' > /etc/cron.d/mailstack-cert
 
