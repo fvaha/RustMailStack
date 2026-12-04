@@ -28,6 +28,17 @@ jobs:
       - name: Pinned versions
         run: grep -E '^[A-Z_]+=' versions.env | sed 's/[[:space:]]*#.*$//' >> "$GITHUB_ENV"
 
+      - name: Version
+        run: |
+          # Package version from the tag; a branch dispatch gets a dpkg-legal
+          # placeholder, because dpkg requires a version that starts with a digit.
+          VERSION="${GITHUB_REF_NAME#v}"
+          case "$VERSION" in
+            [0-9]*) ;;
+            *) VERSION="0.0.0-dev" ;;
+          esac
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
       - name: Toolchain
         run: |
           sudo apt-get update -qq
@@ -57,7 +68,6 @@ jobs:
 
       - name: Build .deb
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
           mkdir -p build/deb/DEBIAN
           sed -e "s/@VERSION@/$VERSION/" -e "s/@ARCH@/${{ matrix.arch }}/" debian/control > build/deb/DEBIAN/control
           cp debian/postinst debian/prerm build/deb/DEBIAN/
@@ -67,20 +77,17 @@ jobs:
 
       - name: Build portable tarball
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
           tar -C build/root -czf "rustmailstack-${VERSION}-${{ matrix.arch }}.tar.gz" .
 
       - name: Container install test (amd64)
         if: matrix.arch == 'amd64'
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
           chmod +x tests/container-test.sh
           ./tests/container-test.sh "rustmailstack_${VERSION}_amd64.deb"
 
       - name: Container upgrade test (amd64, previous release -> this one)
         if: matrix.arch == 'amd64'
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
           chmod +x tests/upgrade-test.sh
           ./tests/upgrade-test.sh "rustmailstack_${VERSION}_amd64.deb"
 
