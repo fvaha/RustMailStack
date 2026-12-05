@@ -155,6 +155,25 @@ need "stalwart runs without the recovery admin" in_c 'pid=$(systemctl show stalw
 need "mailstack.env points at the provisioned domain" in_c "grep -qx 'MAIL_DOMAIN=$DOMAIN' /etc/mailstack/mailstack.env"
 need "shipped units keep their hardening" in_c "grep -q '^ProtectSystem=strict' /lib/systemd/system/iris.service"
 
+echo "== attachment inspection (mailxray)"
+need "mailxrayd active" check_active mailxrayd.service
+need "mailxrayd health" in_c 'curl -fsS -m 5 http://127.0.0.1:8377/health | grep -q "\"status\":\"ok\""'
+need "mailxrayd runs its sandbox" in_c 'curl -fsS -m 5 http://127.0.0.1:8377/health | grep -q "Bwrap"'
+hooks=$(admin_jmap 'x:MtaHook/get' '{}')
+if echo "$hooks" | grep -q '127.0.0.1:8377/mta-hook'; then
+  ok "mta hook registered with Stalwart"
+else
+  bad "mta hook registered with Stalwart"
+  echo "     x:MtaHook/get: $(echo "$hooks" | head -c 400)"
+fi
+docker cp tests/xray-probe.py "$NAME:/tmp/xray-probe.py" >/dev/null
+xray=$(in_c "python3 /tmp/xray-probe.py $DOMAIN" || true)
+case "$xray" in
+  rejected*) ok "executable attachment refused at DATA ($xray)" ;;
+  *) bad "executable attachment refused at DATA ($xray)" ;;
+esac
+need "iris knows the inspector" in_c "grep -qx 'MAILXRAY_URL=http://127.0.0.1:8377' /etc/iris/iris.env"
+
 echo
 echo "passed: $PASS, failed: $FAIL"
 [ "$FAIL" -eq 0 ]

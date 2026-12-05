@@ -139,6 +139,15 @@ need "iris.env got the management password" in_c "test \"\$(sed -n 's/^STALWART_
 need "iris.env got the management URL" in_c "grep -qx 'STALWART_MANAGEMENT_URL=http://127.0.0.1:8080' /etc/iris/iris.env"
 need "regenerated iris.env keeps the session secret" in_c "grep -Eq '^SESSION_SECRET=[0-9a-f]{32,}$' /etc/iris/iris.env"
 need "branding.json untouched" in_c 'test -f /etc/iris/branding.json'
+need "mailxrayd active after upgrade" in_c 'systemctl is-active --quiet mailxrayd.service'
+need "inspector wired into iris.env" in_c "grep -qx 'MAILXRAY_URL=http://127.0.0.1:8377' /etc/iris/iris.env"
+hooks=$(admin_jmap 'x:MtaHook/get' '{}')
+if echo "$hooks" | grep -q '127.0.0.1:8377/mta-hook'; then
+  ok "mta hook registered on upgrade"
+else
+  bad "mta hook registered on upgrade"
+  echo "     x:MtaHook/get: $(echo "$hooks" | head -c 400)"
+fi
 
 echo "== same .deb again (idempotency)"
 before=$(in_c 'grep -c "promoted to Admin" /var/log/stalwart/repair.log 2>/dev/null || true')

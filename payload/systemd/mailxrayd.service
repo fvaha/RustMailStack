@@ -1,0 +1,26 @@
+[Unit]
+Description=mailxrayd attachment inspection (MTA hook and report cache)
+Documentation=https://github.com/fvaha/mailxray
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=mailxray
+Group=mailxray
+Environment=MAILXRAY_ADDR=127.0.0.1:8377
+Environment=MAILXRAY_STORE=/var/lib/mailxray
+Environment=MAILXRAY_SANDBOX=auto
+ExecStart=/usr/local/bin/mailxrayd
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+ReadWritePaths=/var/lib/mailxray
+MemoryMax=256M
+
+[Install]
+WantedBy=multi-user.target

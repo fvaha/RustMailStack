@@ -8,9 +8,12 @@ case "$1" in
     getent passwd stalwart >/dev/null || adduser --system --ingroup stalwart         --home /var/lib/stalwart --no-create-home --shell /usr/sbin/nologin stalwart
     getent group iris >/dev/null || addgroup --system iris
     getent passwd iris >/dev/null || adduser --system --ingroup iris         --home /var/lib/iris --no-create-home --shell /usr/sbin/nologin iris
+    getent group mailxray >/dev/null || addgroup --system mailxray
+    getent passwd mailxray >/dev/null || adduser --system --ingroup mailxray     --home /var/lib/mailxray --no-create-home --shell /usr/sbin/nologin mailxray
 
     install -d -o stalwart -g stalwart -m 750 /var/lib/stalwart /var/log/stalwart /etc/stalwart
     install -d -o iris      -g iris      -m 750 /var/lib/iris
+    install -d -o mailxray  -g mailxray  -m 750 /var/lib/mailxray
     install -d -o root      -g root      -m 755 /opt/iris /srv/iris /etc/iris /etc/mailstack
     chown -R root:root /srv/iris
 
@@ -28,6 +31,8 @@ SEND_LOCAL_DOMAINS=\${MAIL_DOMAIN:-}
 SEND_EXTERNAL=true
 IRIS_INTEGRATION_EMAIL_ENABLED=false
 TEMP_INBOX_DOMAIN=
+# Attachment inspection: the loopback mailxrayd the package installs.
+MAILXRAY_URL=http://127.0.0.1:8377
 # Comma-separated allow-list for the admin dashboard (#/admin). Empty = nobody.
 IRIS_ADMIN_EMAILS=
 EOF
@@ -96,6 +101,7 @@ EOF
     systemctl enable --now stalwart.service || true
     systemctl enable --now iris.service || true
     systemctl enable --now mailstack-cleanup.timer || true
+    systemctl enable --now mailxrayd.service || true
 
     # An upgrade replaces the binaries under running processes: enable --now
     # does not touch an active unit, so restart them to actually run the new
@@ -104,6 +110,10 @@ EOF
       systemctl try-restart stalwart.service || true
       systemctl try-restart iris.service || true
     fi
+
+    # Register the attachment-inspection hook now that Stalwart answers. It is
+    # read at startup, so the restart above or the next one activates it.
+    /usr/local/sbin/mailstack-mailxray || true
 
     # shellcheck disable=SC1091
     [ -f /etc/mailstack/mailstack.env ] && . /etc/mailstack/mailstack.env

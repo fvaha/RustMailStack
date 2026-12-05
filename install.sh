@@ -20,6 +20,7 @@ EXISTING=0
 { [ -f /var/lib/iris/iris.db ] || [ -f /var/lib/stalwart/.mailstack-provisioned ]; } && EXISTING=1
 install -m 0755 usr/local/bin/stalwart /usr/local/bin/stalwart
 install -m 0755 opt/iris/iris-api     /opt/iris/iris-api
+install -m 0755 usr/local/bin/mailxrayd /usr/local/bin/mailxrayd
 rm -rf /srv/iris/dist && mkdir -p /srv/iris
 cp -a srv/iris/dist /srv/iris/dist
 install -m 0644 lib/systemd/system/stalwart.service /lib/systemd/system/
@@ -30,8 +31,10 @@ install -m 0755 usr/local/sbin/mailstack-provision /usr/local/sbin/
 install -m 0755 usr/local/sbin/mailstack-setup     /usr/local/sbin/
 install -m 0755 usr/local/sbin/mailstack-upgrade   /usr/local/sbin/
 install -m 0755 usr/local/sbin/mailstack-repair    /usr/local/sbin/
+install -m 0755 usr/local/sbin/mailstack-mailxray  /usr/local/sbin/
 install -m 0644 lib/systemd/system/mailstack-cleanup.service /lib/systemd/system/
 install -m 0644 lib/systemd/system/mailstack-cleanup.timer   /lib/systemd/system/
+install -m 0644 lib/systemd/system/mailxrayd.service         /lib/systemd/system/
 install -d -m 755 /etc/caddy /etc/mailstack /etc/iris
 [ -f /etc/caddy/mailstack.caddy ] || install -m 0644 etc/caddy/mailstack.caddy /etc/caddy/mailstack.caddy
 [ -f /etc/mailstack/mailstack.env ] || { install -m 600 /dev/null /etc/mailstack/mailstack.env; cp etc/mailstack/mailstack.env.example /etc/mailstack/mailstack.env; }
@@ -40,6 +43,9 @@ install -m 0644 etc/iris/branding.json.example /etc/iris/branding.json.example
 
 install -d -o stalwart -g stalwart -m 750 /var/lib/stalwart /var/log/stalwart /etc/stalwart
 install -d -o iris -g iris -m 750 /var/lib/iris
+getent group mailxray >/dev/null || groupadd -r mailxray
+id -u mailxray >/dev/null 2>&1 || useradd -r -g mailxray -d /var/lib/mailxray -s /usr/sbin/nologin mailxray
+install -d -o mailxray -g mailxray -m 750 /var/lib/mailxray
 
 if [ ! -f /etc/iris/iris.env ]; then
   umask 077
@@ -107,11 +113,13 @@ fi
 systemctl enable --now stalwart.service
 systemctl enable --now iris.service
 systemctl enable --now mailstack-cleanup.timer
+systemctl enable --now mailxrayd.service || true
 if [ "$EXISTING" = 1 ]; then
   # Replaced binaries do not restart on their own; run the new ones now.
   systemctl restart stalwart.service iris.service
 fi
 printf '17 4 * * *\troot\t/usr/local/sbin/mailstack-cert-sync\n' > /etc/cron.d/mailstack-cert
+/usr/local/sbin/mailstack-mailxray || true
 
 echo
 echo "RustMailStack installed. Next:"

@@ -17,7 +17,7 @@ case "$ARCH" in
 esac
 
 ROOT=build/root
-rm -rf "$ROOT"; mkdir -p "$ROOT"/{usr/local/bin,etc/iris,etc/mailstack,etc/caddy,opt/iris,srv/iris,lib/systemd/system,usr/local/sbin,var/lib/iris,var/lib/stalwart,var/log/stalwart,etc/stalwart}
+rm -rf "$ROOT"; mkdir -p "$ROOT"/{usr/local/bin,etc/iris,etc/mailstack,etc/caddy,opt/iris,srv/iris,lib/systemd/system,usr/local/sbin,var/lib/iris,var/lib/stalwart,var/lib/mailxray,var/log/stalwart,etc/stalwart}
 
 # ---- Stalwart: official static musl build of the pinned tag -------------------
 TARBALL="stalwart-${TRIPLE}.tar.gz"
@@ -28,6 +28,12 @@ mkdir -p /tmp/stalwart-extract && tar -xzf "/tmp/$TARBALL" -C /tmp/stalwart-extr
 BIN="$(find /tmp/stalwart-extract -type f -name stalwart | head -1)"
 [ -n "$BIN" ] || { echo "stalwart binary not found in tarball" >&2; exit 1; }
 install -m 0755 "$BIN" "$ROOT/usr/local/bin/stalwart"
+
+# ---- mailxrayd: static musl build of the pinned tag -------------------------
+MAILXRAY_URL="https://github.com/fvaha/mailxray/releases/download/${MAILXRAY_REF}/mailxrayd-linux-${ARCH}"
+echo "==> $MAILXRAY_URL"
+curl -fsSL "$MAILXRAY_URL" -o /tmp/mailxrayd
+install -m 0755 /tmp/mailxrayd "$ROOT/usr/local/bin/mailxrayd"
 
 # ---- IRIS: our fork's artefact ----------------------------------------------
 [ -f "artefacts/iris-api-$ARCH" ] || { echo "missing artefacts/iris-api-$ARCH (build the fork first)" >&2; exit 1; }
@@ -42,6 +48,7 @@ install -m 0644 payload/systemd/stalwart.service "$ROOT/lib/systemd/system/stalw
 install -m 0644 payload/systemd/iris.service     "$ROOT/lib/systemd/system/iris.service"
 install -m 0644 payload/systemd/mailstack-cleanup.service "$ROOT/lib/systemd/system/mailstack-cleanup.service"
 install -m 0644 payload/systemd/mailstack-cleanup.timer   "$ROOT/lib/systemd/system/mailstack-cleanup.timer"
+install -m 0644 payload/systemd/mailxrayd.service         "$ROOT/lib/systemd/system/mailxrayd.service"
 install -m 0644 payload/etc/mailstack.env.example "$ROOT/etc/mailstack/mailstack.env.example"
 install -m 0644 payload/etc/branding.json.example "$ROOT/etc/iris/branding.json.example"
 install -m 0644 payload/etc/caddy-mailstack.caddy "$ROOT/etc/caddy/mailstack.caddy"
@@ -51,5 +58,6 @@ install -m 0755 payload/scripts/mailstack-provision.sh "$ROOT/usr/local/sbin/mai
 install -m 0755 payload/scripts/mailstack-setup.py     "$ROOT/usr/local/sbin/mailstack-setup"
 install -m 0755 payload/scripts/upgrade.sh             "$ROOT/usr/local/sbin/mailstack-upgrade"
 install -m 0755 payload/scripts/repair.sh              "$ROOT/usr/local/sbin/mailstack-repair"
+install -m 0755 payload/scripts/mailxray-hook.sh       "$ROOT/usr/local/sbin/mailstack-mailxray"
 
 echo "==> payload ready: $(du -sh "$ROOT" | cut -f1)  ($ARCH)"

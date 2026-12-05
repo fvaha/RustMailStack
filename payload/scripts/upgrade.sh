@@ -55,4 +55,18 @@ if [ -f "$CREDS" ] && [ -f "$IRIS_ENV" ]; then
   fi
 fi
 
+# ---- 3. Attachment inspection ----------------------------------------------
+if [ -x /usr/local/bin/mailxrayd ] && [ -f "$IRIS_ENV" ]; then
+  if ! grep -q '^MAILXRAY_URL=' "$IRIS_ENV" 2>/dev/null; then
+    {
+      echo
+      echo "# Attachment inspection: the loopback mailxrayd this package installs."
+      echo "MAILXRAY_URL=http://127.0.0.1:8377"
+    } >> "$IRIS_ENV"
+    chown root:iris "$IRIS_ENV"
+    chmod 640 "$IRIS_ENV"
+    echo "mailstack-upgrade: IRIS will show attachment verdicts from mailxrayd"
+  fi
+fi
+
 exit 0

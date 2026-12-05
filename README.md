@@ -21,6 +21,8 @@ Caddy (HTTPS) ──┬─→ 127.0.0.1:8080  Stalwart  (admin UI + JMAP + mail 
 | `/usr/local/sbin/mailstack-health` | checks JMAP session, IRIS `/health`, TLS on 993/465 |
 | `/usr/local/sbin/mailstack-provision` + `mailstack-setup` | unattended Stalwart setup: domain, admin account, TLS certificate object, DNS zone file |
 | `/usr/local/sbin/mailstack-upgrade` + `mailstack-repair` | one-shot upgrade steps: promote the admin account, add the new role permissions, seed the IRIS admin credential |
+| `/usr/local/bin/mailxrayd` + `mailxrayd.service` | attachment inspection on loopback `127.0.0.1:8377` (mailxray: PDF, Office, archives, executables) |
+| `/usr/local/sbin/mailstack-mailxray` | registers the Stalwart MTA hook that inspects attachments at DATA |
 | `/lib/systemd/system/mailstack-cleanup.{service,timer}` | runs `iris-api cleanup-once` every 15 minutes |
 | `/etc/mailstack/mailstack.env` | `MAIL_HOST`, `WEBMAIL_HOST`, `MAIL_DOMAIN`, optional `CF_API_TOKEN` |
 | `/etc/iris/branding.json` | white-label name, logo, colours, contact, footer links (served at `/branding.json`) |
@@ -105,6 +107,27 @@ touching its data:
 The package keeps `/etc/iris/iris.env`, `/etc/iris/branding.json` and `/etc/caddy/mailstack.caddy`
 across upgrades, and `iris-api` migrates its own database on start.
 
+## Attachment inspection (mailxray)
+
+Every attachment is inspected before it reaches a mailbox, and the verdict is shown next to the file
+in the webmail.
+
+- `mailxrayd` runs on `127.0.0.1:8377`, no auth, no CORS, hardened unit (`ProtectSystem=strict`,
+  `MemoryMax=256M`). Tier 1 (RAR/7z and other containers) runs 7-Zip inside `bwrap`, so `bubblewrap`
+  and `7zip` are dependencies.
+- Stalwart gets one `MtaHook` at `http://127.0.0.1:8377/mta-hook`, stage `data`, created by
+  `mailstack-mailxray` on install and on upgrade. Stalwart reads the hook list at startup, so the
+  restart that follows an install or upgrade is what activates it.
+- Policy: an attachment the engine classifies `blocked` (an executable, a PDF that runs JavaScript)
+  is refused at SMTP time with `550 5.7.1`; `suspicious` or `partial` is delivered with
+  `X-Quarantine: true` and `X-Mailxray-Verdict`; `clean` is delivered with the verdict header only.
+  Reports are cached by content hash and fetched later by the webmail.
+- `tempFailOnError` is `false`: a dead inspector is skipped and mail keeps flowing, which is the safe
+  choice for availability. Flip it to `true` in Settings > MTA > Filters > MTA Hooks if you would
+  rather have 451s (nothing uninspected) during an inspector outage.
+- The webmail reads `MAILXRAY_URL` from `/etc/iris/iris.env`. Empty means the feature is off: the
+  inspect endpoint answers 503 `mailxray_unavailable` and no badge is drawn.
+
 ## Branding (white-label)
 
 The webmail ships without any customer identity. The package creates `/etc/iris/branding.json` on
@@ -174,7 +197,8 @@ What 1.5.0 pins:
 | Component | Pin | Contents |
 |---|---|---|
 | Stalwart | `v1.2.3` | passkeys, Exchange/EWS/MAPI/ActiveSync, server-side mail rules, MDN, archive+restore, calendar availability |
-| IRIS | `v0.5.0` | mail aliases + per-domain catch-all, `/heartbeat`, Stalwart wire-key fix, branding unchanged |
+| IRIS | `v0.6.0` | mail aliases + per-domain catch-all, `/heartbeat`, attachment verdicts from mailxray |
+| mailxray | `v0.3.0` | `POST /mta-hook` (SMTP-time verdicts), static musl build |
 
 ## Status
 
