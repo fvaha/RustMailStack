@@ -34,7 +34,7 @@ echo "== booting $IMAGE with systemd"
 docker rm -f "$NAME" >/dev/null 2>&1 || true
 docker run -d --name "$NAME" --privileged --cgroupns=private \
   -v "$DEB:/tmp/rms.deb:ro" "$IMAGE" \
-  bash -lc 'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq systemd-sysv dbus curl openssl ca-certificates python3 >/dev/null 2>&1; exec /sbin/init' >/dev/null
+  bash -lc 'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq systemd-sysv dbus curl openssl ca-certificates python3 bubblewrap 7zip >/dev/null 2>&1; exec /sbin/init' >/dev/null
 
 in_c() { docker exec "$NAME" bash -lc "$1"; }
 
