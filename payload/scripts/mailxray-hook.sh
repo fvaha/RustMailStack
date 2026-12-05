@@ -24,7 +24,7 @@ BASE=$(sed -n 's/^STALWART_MANAGEMENT_URL=//p' "$IRIS_ENV" | head -1)
 [ -n "$ADMIN_USER" ] && [ -n "$ADMIN_PW" ] || exit 0
 [ -n "$BASE" ] || BASE=http://127.0.0.1:8080
 
-ADMIN_USER="$ADMIN_USER" ADMIN_PW="$ADMIN_PW" BASE="$BASE" URL="$URL" python3 - <<'PY'
+out=$(ADMIN_USER="$ADMIN_USER" ADMIN_PW="$ADMIN_PW" BASE="$BASE" URL="$URL" python3 - <<'PY'
 import base64, json, os, sys, urllib.error, urllib.request
 
 user = os.environ["ADMIN_USER"]
@@ -69,3 +69,17 @@ if res.get("notCreated"):
     sys.exit(f"mailstack-mailxray: create refused: {res['notCreated']}")
 print(f"mailstack-mailxray: registered hook {res['created']['h1']['id']} -> {url}")
 PY
+) || exit 1
+printf '%s\n' "$out"
+
+# Stalwart reads the hook list when it starts, so a hook created while the server
+# is already running stays inert until the next start. Restart it here, once, when
+# this run is the one that created the hook.
+case "$out" in
+  *"registered hook"*)
+    if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet stalwart.service; then
+      echo "mailstack-mailxray: restarting stalwart so the hook is loaded"
+      systemctl restart stalwart.service || true
+    fi
+    ;;
+esac
