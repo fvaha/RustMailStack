@@ -79,6 +79,12 @@ for _ in $(seq 1 60); do
   sleep 2
 done
 need "old stack is up" in_c 'systemctl is-active --quiet stalwart.service && systemctl is-active --quiet iris.service'
+# The old release reports the unit active before the JMAP listener answers, so
+# give the login a window instead of failing on the first attempt.
+for _ in $(seq 1 30); do
+  if in_c 'curl -fsS -m 3 -o /dev/null -u "admin@'"$DOMAIN"':$(cat /etc/mailstack/admin.credentials)" http://127.0.0.1:8080/jmap/session' >/dev/null 2>&1; then break; fi
+  sleep 2
+done
 need "old admin login works" in_c 'curl -fsS -m 5 -u "admin@'"$DOMAIN"':$(cat /etc/mailstack/admin.credentials)" http://127.0.0.1:8080/jmap/session'
 
 # Test premise: the old release's admin is a plain User, so Stalwart refuses the
