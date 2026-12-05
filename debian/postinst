@@ -109,6 +109,7 @@ EOF
     if [ -n "${2:-}" ]; then
       systemctl try-restart stalwart.service || true
       systemctl try-restart iris.service || true
+      systemctl try-restart mailxrayd.service || true
     fi
 
     # Register the attachment-inspection hook now that Stalwart answers. It is

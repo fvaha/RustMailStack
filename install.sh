@@ -116,7 +116,7 @@ systemctl enable --now mailstack-cleanup.timer
 systemctl enable --now mailxrayd.service || true
 if [ "$EXISTING" = 1 ]; then
   # Replaced binaries do not restart on their own; run the new ones now.
-  systemctl restart stalwart.service iris.service
+  systemctl restart stalwart.service iris.service mailxrayd.service
 fi
 printf '17 4 * * *\troot\t/usr/local/sbin/mailstack-cert-sync\n' > /etc/cron.d/mailstack-cert
 /usr/local/sbin/mailstack-mailxray || true
