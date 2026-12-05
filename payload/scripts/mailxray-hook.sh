@@ -24,9 +24,18 @@ BASE=$(sed -n 's/^STALWART_MANAGEMENT_URL=//p' "$IRIS_ENV" | head -1)
 [ -n "$ADMIN_USER" ] && [ -n "$ADMIN_PW" ] || exit 0
 [ -n "$BASE" ] || BASE=http://127.0.0.1:8080
 
+# postinst calls this right after a restart, so wait for the server to answer
+# before asking it anything (up to two minutes, then give up quietly: the next
+# upgrade tries again).
+i=0
+while [ "$i" -lt 60 ]; do
+  if curl -fsS -m 2 -o /dev/null "$BASE/healthz/ready" 2>/dev/null; then break; fi
+  i=$((i + 1))
+  sleep 2
+done
+
 out=$(ADMIN_USER="$ADMIN_USER" ADMIN_PW="$ADMIN_PW" BASE="$BASE" URL="$URL" python3 - <<'PY'
 import base64, json, os, sys, urllib.error, urllib.request
-
 user = os.environ["ADMIN_USER"]
 pw = os.environ["ADMIN_PW"]
 base = os.environ["BASE"].rstrip("/")
