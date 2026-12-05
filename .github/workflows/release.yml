@@ -7,6 +7,12 @@ on:
   # can be exercised without cutting a release tag.
   workflow_dispatch:
 
+# A newer tag supersedes an older run: cancel instead of emailing about a build
+# nobody is waiting for any more.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
